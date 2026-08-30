@@ -261,6 +261,15 @@ final readonly class MySQLMetadataProvider implements MetadataProvider
                 $editor->setLength(AbstractMySQLPlatform::LENGTH_LIMIT_MEDIUMBLOB);
                 break;
 
+            case 'vector':
+                $dimensions = $this->parseVectorDimensions($columnType);
+
+                if ($dimensions !== null) {
+                    $editor->setLength($dimensions);
+                }
+
+                break;
+
             case 'float':
             case 'double':
             case 'real':
@@ -304,6 +313,15 @@ final readonly class MySQLMetadataProvider implements MetadataProvider
         }
 
         return new TableColumnMetadataRow(null, $tableName, $editor->create());
+    }
+
+    private function parseVectorDimensions(string $columnType): ?int
+    {
+        if (preg_match('/^vector\\((\\d+)\\)$/i', $columnType, $matches) !== 1) {
+            return null;
+        }
+
+        return (int) $matches[1];
     }
 
     /** @return list<string> */

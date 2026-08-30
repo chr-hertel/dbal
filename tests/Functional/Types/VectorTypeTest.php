@@ -11,6 +11,7 @@ use Doctrine\DBAL\Schema\Column;
 use Doctrine\DBAL\Schema\Table;
 use Doctrine\DBAL\Tests\FunctionalTestCase;
 use Doctrine\DBAL\Types\Types;
+use Doctrine\DBAL\Types\VectorType;
 
 final class VectorTypeTest extends FunctionalTestCase
 {
@@ -48,6 +49,28 @@ final class VectorTypeTest extends FunctionalTestCase
 
         self::assertEqualsWithDelta([0.1, 0.2, 0.3], $this->select(1), .00001);
         self::assertEqualsWithDelta([47.11, 8.15, 3.14159], $this->select(2), .00001);
+    }
+
+    public function testIntrospectionReportsTheDimensionCount(): void
+    {
+        $column = $this->connection
+            ->createSchemaManager()
+            ->introspectTable('vector_test_table')
+            ->getColumn('my_vector');
+
+        self::assertInstanceOf(VectorType::class, $column->getType());
+        self::assertSame(3, $column->getLength());
+    }
+
+    public function testAnIntrospectedVectorColumnDoesNotDiffAgainstItself(): void
+    {
+        $schemaManager = $this->connection->createSchemaManager();
+
+        $table = $schemaManager->introspectTable('vector_test_table');
+
+        self::assertTrue(
+            $schemaManager->createComparator()->compareTables($table, $table)->isEmpty(),
+        );
     }
 
     /** @param list<float> $value */
