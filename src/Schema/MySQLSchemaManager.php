@@ -165,6 +165,10 @@ class MySQLSchemaManager extends AbstractSchemaManager
                 $length = AbstractMySQLPlatform::LENGTH_LIMIT_MEDIUMBLOB;
                 break;
 
+            case 'vector':
+                $length = $this->parseVectorDimensions($tableColumn['column_type']);
+                break;
+
             case 'float':
             case 'double':
             case 'real':
@@ -219,6 +223,15 @@ class MySQLSchemaManager extends AbstractSchemaManager
         $column->setPlatformOption('collation', $tableColumn['collation']);
 
         return $column;
+    }
+
+    private function parseVectorDimensions(string $columnType): ?int
+    {
+        if (preg_match('/^vector\\((\\d+)\\)$/i', $columnType, $matches) !== 1) {
+            return null;
+        }
+
+        return (int) $matches[1];
     }
 
     /** @return list<string> */

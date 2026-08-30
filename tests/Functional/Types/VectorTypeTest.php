@@ -4,13 +4,18 @@ declare(strict_types=1);
 
 namespace Doctrine\DBAL\Tests\Functional\Types;
 
+use Doctrine\DBAL\Exception;
 use Doctrine\DBAL\ParameterType;
-use Doctrine\DBAL\Platforms\MariaDB110700Platform;
-use Doctrine\DBAL\Platforms\MySQL90Platform;
+use Doctrine\DBAL\Platforms\Exception\NotSupported;
+use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
+use Doctrine\DBAL\Platforms\SQLitePlatform;
 use Doctrine\DBAL\Schema\Column;
 use Doctrine\DBAL\Schema\Table;
 use Doctrine\DBAL\Tests\FunctionalTestCase;
 use Doctrine\DBAL\Types\Types;
+use Doctrine\DBAL\Types\VectorType;
+
+use function sprintf;
 
 final class VectorTypeTest extends FunctionalTestCase
 {
@@ -19,8 +24,19 @@ final class VectorTypeTest extends FunctionalTestCase
         parent::setUp();
 
         $platform = $this->connection->getDatabasePlatform();
-        if (! $platform instanceof MariaDB110700Platform && ! $platform instanceof MySQL90Platform) {
-            self::markTestSkipped('Vector type is only supported on MariaDB 11.7+ and MySQL 9.0+.');
+
+        try {
+            $platform->getVectorTypeDeclarationSQL(['length' => 3]);
+        } catch (NotSupported) {
+            self::markTestSkipped(sprintf('%s does not support vector columns.', $platform::class));
+        }
+
+        if ($platform instanceof PostgreSQLPlatform) {
+            try {
+                $this->connection->executeStatement('CREATE EXTENSION IF NOT EXISTS vector');
+            } catch (Exception $e) {
+                self::markTestSkipped('The pgvector extension is not available: ' . $e->getMessage());
+            }
         }
 
         $table = Table::editor()
@@ -50,16 +66,45 @@ final class VectorTypeTest extends FunctionalTestCase
         self::assertEqualsWithDelta([47.11, 8.15, 3.14159], $this->select(2), .00001);
     }
 
+    public function testIntrospectionReportsTheDimensionCount(): void
+    {
+        if ($this->connection->getDatabasePlatform() instanceof SQLitePlatform) {
+            self::markTestSkipped('SQLite has no vector type to introspect.');
+        }
+
+        $column = $this->connection
+            ->createSchemaManager()
+            ->introspectTable('vector_test_table')
+            ->getColumn('my_vector');
+
+        self::assertInstanceOf(VectorType::class, $column->getType());
+        self::assertSame(3, $column->getLength());
+    }
+
+    public function testAnIntrospectedVectorColumnDoesNotDiffAgainstItself(): void
+    {
+        $schemaManager = $this->connection->createSchemaManager();
+
+        $table = $schemaManager->introspectTable('vector_test_table');
+
+        self::assertTrue(
+            $schemaManager->createComparator()->compareTables($table, $table)->isEmpty(),
+        );
+    }
+
     /** @param list<float> $value */
     private function insert(int $id, array $value): void
     {
-        $result = $this->connection->insert('vector_test_table', [
-            'id'  => $id,
-            'my_vector' => $value,
-        ], [
-            ParameterType::INTEGER,
-            Types::VECTOR,
-        ]);
+        $platform = $this->connection->getDatabasePlatform();
+
+        $result = $this->connection->executeStatement(
+            sprintf(
+                'INSERT INTO vector_test_table (id, my_vector) VALUES (?, %s)',
+                $platform->getVectorParameterSQL('?'),
+            ),
+            [$id, $value],
+            [ParameterType::INTEGER, Types::VECTOR],
+        );
 
         self::assertSame(1, $result);
     }
@@ -68,7 +113,10 @@ final class VectorTypeTest extends FunctionalTestCase
     private function select(int $id): array
     {
         $value = $this->connection->fetchOne(
-            'SELECT my_vector FROM vector_test_table WHERE id = ?',
+            sprintf(
+                'SELECT %s FROM vector_test_table WHERE id = ?',
+                $this->connection->getDatabasePlatform()->getVectorSelectSQL('my_vector'),
+            ),
             [$id],
             [ParameterType::INTEGER],
         );
