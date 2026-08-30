@@ -600,6 +600,21 @@ class PostgreSQLPlatform extends AbstractPlatform
     /**
      * {@inheritDoc}
      */
+
+    /** @inheritdoc */
+    public function getVectorTypeDeclarationSQL(array $column): string
+    {
+        $length = $column['length'] ?? null;
+        if ($length === null) {
+            return 'vector';
+        }
+
+        return sprintf('vector(%d)', $length);
+    }
+
+    /**
+     * {@inheritDoc}
+     */
     public function getSmallIntTypeDeclarationSQL(array $column): string
     {
         return 'SMALLINT' . $this->_getCommonIntegerTypeDeclarationSQL($column);
@@ -763,6 +778,7 @@ class PostgreSQLPlatform extends AbstractPlatform
             'tsvector'         => Types::TEXT,
             'uuid'             => Types::GUID,
             'varchar'          => Types::STRING,
+            'vector'           => Types::VECTOR,
             '_varchar'         => Types::STRING,
         ];
     }

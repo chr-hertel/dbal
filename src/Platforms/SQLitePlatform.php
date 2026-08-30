@@ -532,6 +532,16 @@ class SQLitePlatform extends AbstractPlatform
     /**
      * {@inheritDoc}
      */
+
+    /** @inheritdoc */
+    public function getVectorTypeDeclarationSQL(array $column): string
+    {
+        return 'TEXT';
+    }
+
+    /**
+     * {@inheritDoc}
+     */
     public function getBlobTypeDeclarationSQL(array $column): string
     {
         return 'BLOB';

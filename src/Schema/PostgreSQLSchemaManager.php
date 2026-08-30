@@ -249,6 +249,14 @@ SQL,
 
                 break;
 
+            case 'vector':
+                $parameters = $this->parseColumnTypeParameters($completeType);
+                if (count($parameters) > 0) {
+                    $length = $parameters[0];
+                }
+
+                break;
+
             case 'double':
             case 'decimal':
             case 'money':

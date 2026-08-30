@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace Doctrine\DBAL\Tests\Functional\Types;
 
+use Doctrine\DBAL\Exception;
 use Doctrine\DBAL\ParameterType;
-use Doctrine\DBAL\Platforms\MariaDB110700Platform;
-use Doctrine\DBAL\Platforms\MySQL90Platform;
+use Doctrine\DBAL\Platforms\Exception\NotSupported;
+use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
+use Doctrine\DBAL\Platforms\SQLitePlatform;
 use Doctrine\DBAL\Schema\Column;
 use Doctrine\DBAL\Schema\Table;
 use Doctrine\DBAL\Tests\FunctionalTestCase;
@@ -22,8 +24,19 @@ final class VectorTypeTest extends FunctionalTestCase
         parent::setUp();
 
         $platform = $this->connection->getDatabasePlatform();
-        if (! $platform instanceof MariaDB110700Platform && ! $platform instanceof MySQL90Platform) {
-            self::markTestSkipped('Vector type is only supported on MariaDB 11.7+ and MySQL 9.0+.');
+
+        try {
+            $platform->getVectorTypeDeclarationSQL(['length' => 3]);
+        } catch (NotSupported) {
+            self::markTestSkipped(sprintf('%s does not support vector columns.', $platform::class));
+        }
+
+        if ($platform instanceof PostgreSQLPlatform) {
+            try {
+                $this->connection->executeStatement('CREATE EXTENSION IF NOT EXISTS vector');
+            } catch (Exception $e) {
+                self::markTestSkipped('The pgvector extension is not available: ' . $e->getMessage());
+            }
         }
 
         $table = Table::editor()
@@ -55,6 +68,10 @@ final class VectorTypeTest extends FunctionalTestCase
 
     public function testIntrospectionReportsTheDimensionCount(): void
     {
+        if ($this->connection->getDatabasePlatform() instanceof SQLitePlatform) {
+            self::markTestSkipped('SQLite has no vector type to introspect.');
+        }
+
         $column = $this->connection
             ->createSchemaManager()
             ->introspectTable('vector_test_table')
