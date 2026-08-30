@@ -13,6 +13,8 @@ use Doctrine\DBAL\Tests\FunctionalTestCase;
 use Doctrine\DBAL\Types\Types;
 use Doctrine\DBAL\Types\VectorType;
 
+use function sprintf;
+
 final class VectorTypeTest extends FunctionalTestCase
 {
     protected function setUp(): void
@@ -76,13 +78,16 @@ final class VectorTypeTest extends FunctionalTestCase
     /** @param list<float> $value */
     private function insert(int $id, array $value): void
     {
-        $result = $this->connection->insert('vector_test_table', [
-            'id'  => $id,
-            'my_vector' => $value,
-        ], [
-            ParameterType::INTEGER,
-            Types::VECTOR,
-        ]);
+        $platform = $this->connection->getDatabasePlatform();
+
+        $result = $this->connection->executeStatement(
+            sprintf(
+                'INSERT INTO vector_test_table (id, my_vector) VALUES (?, %s)',
+                $platform->getVectorParameterSQL('?'),
+            ),
+            [$id, $value],
+            [ParameterType::INTEGER, Types::VECTOR],
+        );
 
         self::assertSame(1, $result);
     }
@@ -91,7 +96,10 @@ final class VectorTypeTest extends FunctionalTestCase
     private function select(int $id): array
     {
         $value = $this->connection->fetchOne(
-            'SELECT my_vector FROM vector_test_table WHERE id = ?',
+            sprintf(
+                'SELECT %s FROM vector_test_table WHERE id = ?',
+                $this->connection->getDatabasePlatform()->getVectorSelectSQL('my_vector'),
+            ),
             [$id],
             [ParameterType::INTEGER],
         );

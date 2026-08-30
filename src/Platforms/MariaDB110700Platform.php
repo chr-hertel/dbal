@@ -11,6 +11,8 @@ use Doctrine\Deprecations\Deprecation;
 /**
  * Provides the behavior, features and SQL dialect of the MariaDB 11.7 database platform.
  */
+use function sprintf;
+
 class MariaDB110700Platform extends MariaDB1010Platform
 {
     /** @deprecated */
@@ -30,5 +32,15 @@ class MariaDB110700Platform extends MariaDB1010Platform
     public function getVectorTypeDeclarationSQL(array $column): string
     {
         return AbstractMySQLPlatform::getVectorTypeDeclarationSQL($column);
+    }
+
+    public function getVectorParameterSQL(string $sql): string
+    {
+        return sprintf('VEC_FromText(%s)', $sql);
+    }
+
+    public function getVectorSelectSQL(string $sql): string
+    {
+        return sprintf('VEC_ToText(%s)', $sql);
     }
 }

@@ -40,6 +40,7 @@ use Doctrine\DBAL\TransactionIsolationLevel;
 use Doctrine\DBAL\Types;
 use Doctrine\DBAL\Types\Exception\TypeNotFound;
 use Doctrine\DBAL\Types\Exception\TypesException;
+use Doctrine\DBAL\Types\Exception\ValueNotConvertible;
 use Doctrine\DBAL\Types\Type;
 use Doctrine\Deprecations\Deprecation;
 
@@ -57,6 +58,8 @@ use function is_bool;
 use function is_float;
 use function is_int;
 use function is_string;
+use function json_decode;
+use function json_encode;
 use function key;
 use function max;
 use function mb_strlen;
@@ -68,6 +71,7 @@ use function str_replace;
 use function strlen;
 use function strtolower;
 use function strtoupper;
+use function strval;
 
 /**
  * Base class for all DatabasePlatforms. The DatabasePlatforms are the central
@@ -157,6 +161,58 @@ abstract class AbstractPlatform
     public function getVectorTypeDeclarationSQL(array $column): string
     {
         throw new NotSupported(__METHOD__);
+    }
+
+    /**
+     * @param list<float> $vector
+     *
+     * @throws ValueNotConvertible
+     */
+    public function convertVectorToDatabaseValue(array $vector): string
+    {
+        $encoded = json_encode($vector);
+
+        if ($encoded === false) {
+            throw ValueNotConvertible::new(implode(',', array_map(strval(...), $vector)), 'vector');
+        }
+
+        return $encoded;
+    }
+
+    /**
+     * @return list<float>
+     *
+     * @throws ValueNotConvertible
+     */
+    public function convertVectorToPHPValue(string $value): array
+    {
+        $decoded = json_decode($value, true);
+
+        if (! is_array($decoded)) {
+            throw ValueNotConvertible::new($value, 'vector');
+        }
+
+        $vector = [];
+
+        foreach ($decoded as $component) {
+            if (! is_int($component) && ! is_float($component)) {
+                throw ValueNotConvertible::new($value, 'vector');
+            }
+
+            $vector[] = (float) $component;
+        }
+
+        return $vector;
+    }
+
+    public function getVectorParameterSQL(string $sql): string
+    {
+        return $sql;
+    }
+
+    public function getVectorSelectSQL(string $sql): string
+    {
+        return $sql;
     }
 
     /**
